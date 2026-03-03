@@ -33,9 +33,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Plus, Trash2, Edit } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Trash2,
+  Edit,
+  MessageSquare,
+} from "lucide-react";
 import { useLeadsSelection } from "@/hooks/useLeadsSelection";
 import { loadLeadsFromCSV } from "@/lib/csvParser";
+import { WhatsAppModal } from "@/components/WhatsAppModal";
 
 interface Lead {
   id: number;
@@ -266,6 +274,7 @@ export default function Index() {
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [totalImportLeads, setTotalImportLeads] = useState(0);
   const [viewMode, setViewMode] = useState<"all" | "imported">("all");
+  const [whatsappModalOpen, setWhatsappModalOpen] = useState(false);
 
   // Check for payment success in URL
   useEffect(() => {
@@ -1303,28 +1312,39 @@ export default function Index() {
           ) : (
             <>
               {/* View Mode Toggle */}
-              <div className="flex items-center gap-2 mb-4">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant={viewMode === "all" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => {
+                      setViewMode("all");
+                      setCurrentPage(1);
+                    }}
+                    className="transition-colors"
+                  >
+                    All Leads
+                  </Button>
+                  <Button
+                    variant={viewMode === "imported" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => {
+                      setViewMode("imported");
+                      setCurrentPage(1);
+                    }}
+                    className="transition-colors"
+                  >
+                    Imported Data ({displayedLeads.filter((l) => l.isImported).length})
+                  </Button>
+                </div>
+
                 <Button
-                  variant={viewMode === "all" ? "default" : "outline"}
+                  onClick={() => setWhatsappModalOpen(true)}
+                  className="bg-[#25D366] hover:bg-[#128C7E] text-white transition-colors"
                   size="sm"
-                  onClick={() => {
-                    setViewMode("all");
-                    setCurrentPage(1);
-                  }}
-                  className="transition-colors"
                 >
-                  All Leads
-                </Button>
-                <Button
-                  variant={viewMode === "imported" ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => {
-                    setViewMode("imported");
-                    setCurrentPage(1);
-                  }}
-                  className="transition-colors"
-                >
-                  Imported Data ({displayedLeads.filter((l) => l.isImported).length})
+                  <MessageSquare className="h-4 w-4 mr-2" />
+                  WhatsApp Marketing
                 </Button>
               </div>
 
@@ -1921,6 +1941,11 @@ export default function Index() {
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
+      <WhatsAppModal
+        open={whatsappModalOpen}
+        onOpenChange={setWhatsappModalOpen}
+        selectedLeads={allLeads.filter((l) => selection.isSelected(l.id))}
+      />
     </div>
   );
 }

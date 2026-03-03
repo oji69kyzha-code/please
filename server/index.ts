@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import multer from "multer";
 import { handleDemo } from "./routes/demo";
 import { handleSaveLeads } from "./routes/save-leads";
 import {
@@ -13,6 +14,22 @@ import {
   handleCreateCheckoutSession,
   handleWebhook,
 } from "./routes/stripe-checkout";
+import { WhatsAppManager } from "./whatsapp";
+import { Server as SocketServer } from "socket.io";
+
+const upload = multer({ storage: multer.memoryStorage() });
+
+export function initWhatsApp(httpServer: any) {
+  const globalAny = global as any;
+  if (!globalAny.io) {
+    console.log('--- Creating new Socket.io server ---');
+    globalAny.io = new SocketServer(httpServer, {
+      cors: { origin: "*" },
+      path: '/socket.io',
+    });
+  }
+  return WhatsAppManager.getInstance(globalAny.io);
+}
 
 export function createServer() {
   const app = express();
@@ -52,6 +69,29 @@ export function createServer() {
   // Stripe endpoints
   app.post("/api/stripe/checkout", handleCreateCheckoutSession);
   app.post("/api/stripe/webhook", handleWebhook);
+
+  // WhatsApp Marketing endpoints
+  app.post("/api/whatsapp/bulk-send", upload.single("media"), async (req, res) => {
+    try {
+      const { leads, text } = req.body;
+      const parsedLeads = JSON.parse(leads);
+      const mediaFile = req.file;
+
+      const wa = WhatsAppManager.getInstance();
+
+      // Start the bulk sending process in the background
+      wa.bulkSend(
+        parsedLeads,
+        text,
+        mediaFile ? { buffer: mediaFile.buffer, mimetype: mediaFile.mimetype } : undefined
+      );
+
+      res.json({ success: true, message: "Bulk sending started" });
+    } catch (error) {
+      console.error("Failed to start bulk sending:", error);
+      res.status(500).json({ success: false, error: String(error) });
+    }
+  });
 
   return app;
 }
