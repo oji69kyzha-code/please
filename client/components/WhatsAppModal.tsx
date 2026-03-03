@@ -44,14 +44,26 @@ export function WhatsAppModal({ open, onOpenChange, selectedLeads }: WhatsAppMod
 
     useEffect(() => {
         if (open && !socketRef.current) {
+            console.log('Connecting to Socket.io...');
             socketRef.current = io();
-            
+
+            socketRef.current.on('connect', () => {
+                console.log('Socket.io connected with ID:', socketRef.current?.id);
+            });
+
+            socketRef.current.on('connect_error', (err) => {
+                console.error('Socket.io connection error:', err);
+                toast.error('Connection error. Please try again.');
+            });
+
             socketRef.current.on('whatsapp-status', (newStatus: WhatsAppStatus) => {
+                console.log('Received whatsapp-status:', newStatus);
                 setStatus(newStatus);
             });
 
             socketRef.current.on('whatsapp-qr', (qr: string) => {
-                setStatus({ isReady: false, qr });
+                console.log('Received whatsapp-qr');
+                setStatus(prev => ({ ...prev, qr }));
             });
 
             socketRef.current.on('bulk-send-status', (update: BulkSendUpdate) => {

@@ -9,7 +9,7 @@ import { Server as SocketServer } from 'socket.io';
 import pino from 'pino';
 import { WhatsAppStatus, BulkSendUpdate } from '../shared/api';
 
-const logger = pino({ level: 'silent' });
+const logger = pino({ level: 'debug' });
 
 export class WhatsAppManager {
     private static instance: WhatsAppManager | null = null;
@@ -18,63 +18,111 @@ export class WhatsAppManager {
     private qr: string | null = null;
     private isReady: boolean = false;
     private authFolder = 'auth_info_baileys';
+    private isInitializing: boolean = false;
 
     private constructor(io: SocketServer) {
         this.io = io;
+        console.log('WhatsAppManager instance created');
         this.init();
 
-        this.io.on('connection', (socket) => {
-            console.log('Socket client connected');
+        this.setupSocketHandlers();
+    }
+
+    private setupSocketHandlers() {
+        this.io?.on('connection', (socket) => {
+            console.log('Socket client connected, ID:', socket.id);
             socket.emit('whatsapp-status', this.getStatus());
         });
     }
 
     public static getInstance(io?: SocketServer): WhatsAppManager {
-        if (!WhatsAppManager.instance) {
+        const globalInstance = global as any;
+        if (!globalInstance.whatsappManager) {
             if (!io) throw new Error('WhatsAppManager needs a SocketServer instance for initialization');
-            WhatsAppManager.instance = new WhatsAppManager(io);
+            globalInstance.whatsappManager = new WhatsAppManager(io);
+        } else if (io) {
+            // Refresh io if needed
+            globalInstance.whatsappManager.io = io;
+            globalInstance.whatsappManager.setupSocketHandlers();
         }
-        return WhatsAppManager.instance;
+        return globalInstance.whatsappManager;
     }
 
     async init() {
-        const { state, saveCreds } = await useMultiFileAuthState(this.authFolder);
+        if (this.isInitializing) return;
+        this.isInitializing = true;
 
-        this.sock = makeWASocket({
-            auth: {
-                creds: state.creds,
-                keys: makeCacheableSignalKeyStore(state.keys, logger as any),
-            },
-            printQRInTerminal: false,
-            logger: logger as any,
-        });
-
-        this.sock.ev.on('creds.update', saveCreds);
-
-        this.sock.ev.on('connection.update', (update) => {
-            const { connection, lastDisconnect, qr } = update;
-
-            if (qr) {
-                this.qr = qr;
-                this.io?.emit('whatsapp-qr', qr);
-            }
-
-            if (connection === 'close') {
-                const shouldReconnect = (lastDisconnect?.error as Boom)?.output?.statusCode !== DisconnectReason.loggedOut;
-                console.log('WhatsApp connection closed, reconnecting:', shouldReconnect);
-                this.isReady = false;
-                this.qr = null;
-                this.io?.emit('whatsapp-status', { isReady: false, qr: this.qr } as WhatsAppStatus);
-                if (shouldReconnect) {
-                    this.init();
+        try {
+            if (this.sock) {
+                console.log('--- CLOSING PREVIOUS WHATSAPP SOCKET ---');
+                try {
+                    this.sock.ev.removeAllListeners('connection.update');
+                    this.sock.ev.removeAllListeners('creds.update');
+                    this.sock.end(undefined);
+                } catch (e) {
+                    console.error('Error closing old socket:', e);
                 }
-            } else if (connection === 'open') {
-                console.log('WhatsApp opened connection');
-                this.isReady = true;
-                this.qr = null;
-                this.io?.emit('whatsapp-status', { isReady: true, qr: null } as WhatsAppStatus);
             }
-        });
+
+            console.log('--- Initializing WhatsApp Socket ---');
+            const { state, saveCreds } = await useMultiFileAuthState(this.authFolder);
+
+            this.sock = makeWASocket({
+                auth: {
+                    creds: state.creds,
+                    keys: makeCacheableSignalKeyStore(state.keys, logger as any),
+                },
+                printQRInTerminal: false,
+                logger: logger as any,
+                browser: ['Linux', 'Chrome', '121.0.6167.184'],
+                connectTimeoutMs: 60000,
+                defaultQueryTimeoutMs: 60000,
+                generateHighQualityLinkPreview: false,
+                retryRequestDelayMs: 5000,
+            });
+
+            this.sock.ev.on('creds.update', saveCreds);
+
+            this.sock.ev.on('connection.update', (update) => {
+                const { connection, lastDisconnect, qr } = update;
+
+                if (qr) {
+                    console.log('--- NEW QR CODE GENERATED ---');
+                    this.qr = qr;
+                    this.io?.emit('whatsapp-qr', qr);
+                    this.io?.emit('whatsapp-status', this.getStatus());
+                }
+
+                if (connection === 'close') {
+                    const error = (lastDisconnect?.error as Boom);
+                    const statusCode = error?.output?.statusCode;
+                    const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+
+                    console.log(`WhatsApp CLOSED. Msg: ${error?.message}, Status: ${statusCode}, Reconnecting: ${shouldReconnect}`);
+
+                    this.isReady = false;
+                    this.qr = null;
+                    this.isInitializing = false;
+                    this.io?.emit('whatsapp-status', this.getStatus());
+
+                    if (shouldReconnect) {
+                        const delay = statusCode === 405 ? 30000 : 10000;
+                        console.log(`Scheduling reconnect in ${delay/1000}s...`);
+                        setTimeout(() => this.init(), delay);
+                    }
+                } else if (connection === 'open') {
+                    console.log('WhatsApp connection OPENED successfully');
+                    this.isReady = true;
+                    this.qr = null;
+                    this.isInitializing = false;
+                    this.io?.emit('whatsapp-status', this.getStatus());
+                }
+            });
+        } catch (error) {
+            console.error('Failed to initialize WhatsApp socket:', error);
+            this.isInitializing = false;
+            setTimeout(() => this.init(), 10000);
+        }
     }
 
     async sendMessage(phoneNumber: string, text: string, media?: { buffer: Buffer, mimetype: string }) {

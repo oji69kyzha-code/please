@@ -20,10 +20,15 @@ import { Server as SocketServer } from "socket.io";
 const upload = multer({ storage: multer.memoryStorage() });
 
 export function initWhatsApp(httpServer: any) {
-  const io = new SocketServer(httpServer, {
-    cors: { origin: "*" },
-  });
-  return WhatsAppManager.getInstance(io);
+  const globalAny = global as any;
+  if (!globalAny.io) {
+    console.log('--- Creating new Socket.io server ---');
+    globalAny.io = new SocketServer(httpServer, {
+      cors: { origin: "*" },
+      path: '/socket.io',
+    });
+  }
+  return WhatsAppManager.getInstance(globalAny.io);
 }
 
 export function createServer() {
