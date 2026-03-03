@@ -149,27 +149,10 @@ export function WhatsAppModal({ open, onOpenChange, selectedLeads }: WhatsAppMod
                     </div>
                 ) : (
                     <div className="space-y-4 py-4">
-                        {unlockedSelectedLeads.length === 1 && history.length > 0 && (
-                           <div className="space-y-2">
-                                <label className="text-xs font-medium text-slate-500 uppercase">Chat History</label>
-                                <ScrollArea className="h-[120px] border rounded-md p-2 bg-slate-50 dark:bg-slate-900">
-                                    <div className="space-y-2">
-                                        {history.map((msg, i) => (
-                                            <div key={i} className={`flex flex-col ${msg.key.fromMe ? 'items-end' : 'items-start'}`}>
-                                                <div className={`px-2 py-1 rounded text-xs max-w-[80%] ${msg.key.fromMe ? 'bg-green-100 dark:bg-green-900' : 'bg-slate-200 dark:bg-slate-800'}`}>
-                                                    {msg.message?.conversation || msg.message?.extendedTextMessage?.text || "[Media]"}
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </ScrollArea>
-                           </div>
-                        )}
-
                         <div className="space-y-2">
                             <label className="text-sm font-medium">Message</label>
-                            <Textarea 
-                                placeholder="Type your message here..." 
+                            <Textarea
+                                placeholder="Type your message here..."
                                 className="min-h-[120px]"
                                 value={message}
                                 onChange={(e) => setMessage(e.target.value)}

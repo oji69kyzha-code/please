@@ -1944,7 +1944,7 @@ export default function Index() {
       <WhatsAppModal
         open={whatsappModalOpen}
         onOpenChange={setWhatsappModalOpen}
-        selectedLeads={allLeads.filter((l) => isSelected(l.id))}
+        selectedLeads={allLeads.filter((l) => selection.isSelected(l.id))}
       />
     </div>
   );

@@ -2,8 +2,7 @@ import makeWASocket, {
     useMultiFileAuthState,
     DisconnectReason,
     WASocket,
-    makeCacheableSignalKeyStore,
-    makeInMemoryStore
+    makeCacheableSignalKeyStore
 } from '@whiskeysockets/baileys';
 import { Boom } from '@hapi/boom';
 import { Server as SocketServer } from 'socket.io';
@@ -19,26 +18,14 @@ export class WhatsAppManager {
     private qr: string | null = null;
     private isReady: boolean = false;
     private authFolder = 'auth_info_baileys';
-    private store = makeInMemoryStore({});
 
     private constructor(io: SocketServer) {
         this.io = io;
-        this.store.readFromFile('./baileys_store.json');
-        setInterval(() => {
-            this.store.writeToFile('./baileys_store.json');
-        }, 10_000);
-
         this.init();
 
         this.io.on('connection', (socket) => {
             console.log('Socket client connected');
             socket.emit('whatsapp-status', this.getStatus());
-
-            socket.on('get-chat-history', (phone: string) => {
-                const jid = phone.includes('@') ? phone : `${phone.replace(/\D/g, '')}@s.whatsapp.net`;
-                const messages = this.store.messages[jid]?.array || [];
-                socket.emit('chat-history', { phone, messages });
-            });
         });
     }
 
@@ -58,11 +45,10 @@ export class WhatsAppManager {
                 creds: state.creds,
                 keys: makeCacheableSignalKeyStore(state.keys, logger as any),
             },
-            printQRInTerminal: true,
+            printQRInTerminal: false,
             logger: logger as any,
         });
 
-        this.store.bind(this.sock.ev);
         this.sock.ev.on('creds.update', saveCreds);
 
         this.sock.ev.on('connection.update', (update) => {
