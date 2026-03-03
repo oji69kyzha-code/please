@@ -1,9 +1,14 @@
 import path from "path";
-import { createServer } from "./index";
+import http from "http";
+import { createServer, initWhatsApp } from "./index";
 import * as express from "express";
 
 const app = createServer();
+const server = http.createServer(app);
 const port = process.env.PORT || 3000;
+
+// Initialize WhatsApp and Socket.io
+initWhatsApp(server);
 
 // In production, serve the built SPA files
 const __dirname = import.meta.dirname;
@@ -22,7 +27,7 @@ app.get("*", (req, res) => {
   res.sendFile(path.join(distPath, "index.html"));
 });
 
-app.listen(port, () => {
+server.listen(port, () => {
   console.log(`🚀 Fusion Starter server running on port ${port}`);
   console.log(`📱 Frontend: http://localhost:${port}`);
   console.log(`🔧 API: http://localhost:${port}/api`);
